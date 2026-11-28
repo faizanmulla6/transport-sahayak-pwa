@@ -58,11 +58,6 @@ function checkStandalone(): boolean {
   );
 }
 
-function checkIsIos(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /iphone|ipad|ipod/i.test(navigator.userAgent);
-}
-
 export const App: React.FC = () => {
   const [lang, setLang] = useState<AppLanguage>(() => loadSavedLang());
   const [activeView, setActiveView] = useState<ViewId>('dashboard');
@@ -90,7 +85,7 @@ export const App: React.FC = () => {
   );
   const [isStandalone, setIsStandalone] = useState<boolean>(() => checkStandalone());
   const [showInstallPopup, setShowInstallPopup] = useState<boolean>(() => {
-    if (checkStandalone()) return false;
+    if (checkStandalone() || !getDeferredInstallPrompt()) return false;
     try {
       return sessionStorage.getItem('ts_install_dismissed') !== '1';
     } catch {
@@ -297,16 +292,13 @@ export const App: React.FC = () => {
   };
 
   const handleInstallClick = async () => {
-    if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        clearDeferredInstallPrompt();
-        setShowInstallPopup(false);
-        showToast('Installing Transport Sahayak…');
-      }
-    } else {
-      setShowInstallPopup(true);
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      clearDeferredInstallPrompt();
+      setShowInstallPopup(false);
+      showToast('Installing Transport Sahayak…');
     }
   };
 
@@ -330,7 +322,7 @@ export const App: React.FC = () => {
         cloudEnabled={settings.supabase.enabled}
         cloudLive={supabaseStatus.connected}
         officerUnlocked={officerUnlocked}
-        showInstallBtn={!isStandalone}
+        showInstallBtn={!!installPrompt && !isStandalone}
         onInstallClick={handleInstallClick}
       />
 
@@ -397,9 +389,7 @@ export const App: React.FC = () => {
       </main>
 
       <InstallPromptModal
-        isOpen={showInstallPopup && !isStandalone}
-        canNativePrompt={!!installPrompt}
-        isIos={checkIsIos()}
+        isOpen={showInstallPopup && !!installPrompt && !isStandalone}
         onInstall={handleInstallClick}
         onDismiss={handleDismissInstall}
       />
