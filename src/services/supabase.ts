@@ -40,36 +40,52 @@ export function getSupabaseClient(settings: AppSettings): SupabaseClient | null 
 
 export async function testSupabaseConnection(
   settings: AppSettings
-): Promise<{ ok: boolean; missingSchema: boolean; message: string }> {
+): Promise<{ ok: boolean; missingSchema: boolean; permissionDenied: boolean; message: string }> {
   const sb = getSupabaseClient(settings);
   if (!sb) {
-    return { ok: false, missingSchema: false, message: 'Supabase is disabled or missing URL/Key.' };
+    return {
+      ok: false,
+      missingSchema: false,
+      permissionDenied: false,
+      message: 'Supabase is disabled or missing URL/Key.'
+    };
   }
   const { error } = await sb.from('complaints').select('id').limit(1);
   if (!error) {
-    return { ok: true, missingSchema: false, message: 'Connected to Supabase (complaints table ready).' };
+    return {
+      ok: true,
+      missingSchema: false,
+      permissionDenied: false,
+      message: 'Connected to Supabase (all tables ready).'
+    };
   }
   const msg = error.message || '';
   const missingSchema = msg.includes('schema cache') || msg.includes('does not exist');
+  const permissionDenied = error.code === '42501' || msg.toLowerCase().includes('permission denied');
   return {
     ok: false,
     missingSchema,
+    permissionDenied,
     message: missingSchema
-      ? 'Connected to Supabase project, but tables are not created yet. Run supabase/schema.sql in Supabase SQL Editor.'
-      : msg
+      ? 'Connected to Supabase, but tables are not created yet. Run supabase/schema.sql in Supabase SQL Editor.'
+      : permissionDenied
+        ? 'Supabase permission denied (42501): Run the GRANT SQL in Supabase SQL Editor to allow anon access.'
+        : msg
   };
 }
 
 export async function fetchAllFromSupabase(settings: AppSettings): Promise<{
   connected: boolean;
   missingSchema: boolean;
+  permissionDenied: boolean;
+  errorMessage?: string;
   complaints?: ComplaintRecord[];
   dhcRequests?: DhcRequestRecord[];
   feedbacks?: FeedbackRecord[];
   master?: MasterDataStore;
 }> {
   const sb = getSupabaseClient(settings);
-  if (!sb) return { connected: false, missingSchema: false };
+  if (!sb) return { connected: false, missingSchema: false, permissionDenied: false };
 
   try {
     const [cmpRes, dhcRes, fbRes, mstRes] = await Promise.all([
@@ -82,7 +98,14 @@ export async function fetchAllFromSupabase(settings: AppSettings): Promise<{
     if (cmpRes.error) {
       const msg = cmpRes.error.message || '';
       const missingSchema = msg.includes('schema cache') || msg.includes('does not exist');
-      return { connected: !missingSchema, missingSchema };
+      const permissionDenied =
+        cmpRes.error.code === '42501' || msg.toLowerCase().includes('permission denied');
+      return {
+        connected: false,
+        missingSchema,
+        permissionDenied,
+        errorMessage: msg
+      };
     }
 
     const complaints: ComplaintRecord[] = (cmpRes.data || []).map((r: Record<string, unknown>) => ({
@@ -131,6 +154,7 @@ export async function fetchAllFromSupabase(settings: AppSettings): Promise<{
     return {
       connected: true,
       missingSchema: false,
+      permissionDenied: false,
       complaints,
       dhcRequests,
       feedbacks,
@@ -138,7 +162,12 @@ export async function fetchAllFromSupabase(settings: AppSettings): Promise<{
     };
   } catch (e) {
     console.warn('Supabase fetch failed:', e);
-    return { connected: false, missingSchema: false };
+    return {
+      connected: false,
+      missingSchema: false,
+      permissionDenied: false,
+      errorMessage: e instanceof Error ? e.message : 'Network error'
+    };
   }
 }
 

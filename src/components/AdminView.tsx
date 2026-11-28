@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
+  ClipboardList,
   Download,
   Edit3,
   FileSpreadsheet,
@@ -18,6 +19,7 @@ import {
   UserCheck,
   Users
 } from 'lucide-react';
+import { TrackerView } from './SecurityAndTrackerView';
 import {
   AppSettings,
   ComplaintRecord,
@@ -42,6 +44,7 @@ import {
 } from '../utils/excel';
 
 type AdminTab =
+  | 'complaints'
   | 'gateClearance'
   | 'ros'
   | 'salesOfficers'
@@ -57,15 +60,21 @@ interface AdminViewProps {
   complaints: ComplaintRecord[];
   dhcRequests: DhcRequestRecord[];
   feedbacks: FeedbackRecord[];
-  supabaseStatus: { connected: boolean; missingSchema: boolean };
+  supabaseStatus: {
+    connected: boolean;
+    missingSchema: boolean;
+    permissionDenied: boolean;
+    errorMessage?: string;
+  };
   officerUnlocked: boolean;
   onUnlock: (pin: string) => boolean;
+  onUpdateComplaintStatus: (id: string, status: ComplaintRecord['status']) => Promise<void>;
   onToggleDhcStatus: (id: string, nextStatus: 'pending' | 'approved') => Promise<void>;
   onUpdateMaster: (next: MasterDataStore) => void;
   onResetMaster: () => void;
   onUpdateSettings: (next: AppSettings) => void;
   onSyncMasterToSupabase: () => Promise<void>;
-  onTestSupabase: () => Promise<void>;
+  onTestSupabase: (overrideSettings?: AppSettings) => Promise<void>;
   showToast: (msg: string, err?: boolean) => void;
 }
 
@@ -78,6 +87,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   supabaseStatus,
   officerUnlocked,
   onUnlock,
+  onUpdateComplaintStatus,
   onToggleDhcStatus,
   onUpdateMaster,
   onResetMaster,
@@ -87,7 +97,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   showToast
 }) => {
   const [pinInput, setPinInput] = useState('');
-  const [tab, setTab] = useState<AdminTab>('ros');
+  const [tab, setTab] = useState<AdminTab>('complaints');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 25;
@@ -421,6 +431,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const adminTabs: { id: AdminTab; label: string; count?: number; icon: React.ReactNode }[] = [
+    { id: 'complaints', label: 'Complaints & Log', count: complaints.length, icon: <ClipboardList size={15} /> },
     { id: 'gateClearance', label: 'Gate Clearance', count: dhcRequests.length, icon: <ShieldCheck size={15} /> },
     { id: 'ros', label: 'ROs List', count: master.ros.length, icon: <Building2 size={15} /> },
     { id: 'salesOfficers', label: 'Sales Officers', count: master.salesOfficers.length, icon: <UserCheck size={15} /> },
@@ -431,7 +442,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'settings', label: 'Settings & Sync', icon: <Save size={15} /> }
   ];
 
-  const isMasterTab = tab !== 'reports' && tab !== 'settings' && tab !== 'gateClearance';
+  const isMasterTab = tab !== 'reports' && tab !== 'settings' && tab !== 'gateClearance' && tab !== 'complaints';
 
   const filteredDhc = dhcRequests.filter((d) => {
     const q = search.trim().toLowerCase();
@@ -904,6 +915,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       )}
 
+      {/* COMPLAINTS & LOG REGISTER */}
+      {tab === 'complaints' && (
+        <TrackerView
+          complaints={complaints}
+          officerUnlocked={officerUnlocked}
+          onUnlock={onUnlock}
+          onUpdateComplaintStatus={onUpdateComplaintStatus}
+        />
+      )}
+
       {/* 0. GATE CLEARANCE */}
       {tab === 'gateClearance' && (
         <div>
@@ -1085,9 +1106,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
           >
             {supabaseStatus.connected
               ? '● Supabase connected & tables ready.'
-              : supabaseStatus.missingSchema
-                ? '⚠ Supabase reachable, but tables are not created yet. Run supabase/schema.sql in Supabase SQL Editor.'
-                : '● Supabase offline or disabled — saving locally in browser storage.'}
+              : supabaseStatus.permissionDenied
+                ? '⚠ Supabase tables found, but permission denied (42501). Run the GRANT SQL in Supabase SQL Editor.'
+                : supabaseStatus.missingSchema
+                  ? '⚠ Supabase reachable, but tables are not created yet. Run supabase/schema.sql in Supabase SQL Editor.'
+                  : supabaseStatus.errorMessage
+                    ? `● Supabase error: ${supabaseStatus.errorMessage}`
+                    : '● Supabase offline or disabled — saving locally in browser storage.'}
           </div>
 
           <div className="field-row cols-3">
@@ -1182,7 +1207,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <Save size={16} /> Save Settings
             </button>
 
-            <button type="button" className="btn-ghost" onClick={onTestSupabase}>
+            <button type="button" className="btn-ghost" onClick={() => onTestSupabase(settingsDraft)}>
               Test Supabase Connection
             </button>
 

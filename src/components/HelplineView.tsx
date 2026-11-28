@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, KeyRound, Mail, MessageCircle, ShieldAlert, Users } from 'lucide-react';
+import { Copy, ImagePlus, KeyRound, Mail, MessageCircle, ShieldAlert, Trash2, Users } from 'lucide-react';
 import {
   DepotOfficer,
   DhcRequestRecord,
@@ -23,6 +23,17 @@ const HELPLINE_TABS: { id: HelplineFormType; label: string; prefix: string; icon
   { id: 'dhc', label: 'Driver & Helper Change', prefix: 'DHC', icon: <Users size={15} /> },
   { id: 'em', label: 'EM Lock Opening', prefix: 'EML', icon: <KeyRound size={15} /> },
   { id: 'iris', label: 'IRIS Block Removal', prefix: 'IRB', icon: <ShieldAlert size={15} /> }
+];
+
+const IRIS_BLOCK_TYPES = [
+  'Power Disconnect',
+  'VTS Offline',
+  'Route Deviation',
+  'Night Driving',
+  'Unauthorized Stoppage',
+  'No Halt Zone',
+  'VTS Tampering',
+  'Over Speed Violation'
 ];
 
 export const HelplineView: React.FC<HelplineViewProps> = ({
@@ -53,6 +64,8 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
 
   // IRIS
   const [blockType, setBlockType] = useState('');
+  const [irisPhotoName, setIrisPhotoName] = useState('');
+  const [irisPhotoDataUrl, setIrisPhotoDataUrl] = useState('');
 
   const tlOptions = useMemo<AutocompleteOption<TankLorry>[]>(
     () =>
@@ -101,6 +114,20 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
     if (match) setTransporterName(match.transporterName);
   };
 
+  const handleIrisPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIrisPhotoName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setIrisPhotoDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const isValid = useMemo(() => {
     const phoneDigits = contactNumber.replace(/\D/g, '');
     if (contactNumber.trim() && phoneDigits.length !== 10) return false;
@@ -115,7 +142,7 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
     if (formType === 'em') {
       return !!(requestorName.trim() && transporterName.trim() && tlNumber.trim() && reason.trim());
     }
-    return !!(requestorName.trim() && tlNumber.trim() && blockType.trim() && reason.trim());
+    return !!(transporterName.trim() && tlNumber.trim() && blockType.trim() && reason.trim());
   }, [
     formType,
     transporterName,
@@ -151,10 +178,11 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
       if (contactNumber) rows.push(['Contact Number', contactNumber]);
       if (reason) rows.push(['Reason', reason]);
     } else {
-      if (requestorName) rows.push(['Requestor Name', requestorName]);
       if (tlNumber) rows.push(['TL Number', tlNumber]);
+      if (transporterName) rows.push(['Transporter (Requestor)', transporterName]);
       if (blockType) rows.push(['Block Type', blockType]);
-      if (reason) rows.push(['Reason', reason]);
+      if (reason) rows.push(['Reason / Justification', reason]);
+      if (irisPhotoName) rows.push(['Photo Attachment', irisPhotoName]);
     }
     return rows;
   }, [
@@ -172,7 +200,8 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
     requestorName,
     currentLocation,
     contactNumber,
-    blockType
+    blockType,
+    irisPhotoName
   ]);
 
   const buildEmailContent = (reqId: string) => {
@@ -211,10 +240,14 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
       lines.push(`Reason: ${reason.trim()}`, '', 'Regards,', requestorName.trim(), transporterName.trim());
     } else {
       lines.push(`We request you to kindly remove the ${blockType} placed on the below Tank Lorry in IRIS:`, '');
-      lines.push(`Requestor Name: ${requestorName.trim()}`);
       lines.push(`Tank Lorry No.: ${tlNumber.trim()}`);
+      lines.push(`Transporter Name (Requestor): ${transporterName.trim()}`);
       lines.push(`Block Type: ${blockType}`);
-      lines.push(`Reason: ${reason.trim()}`, '', 'Regards,', requestorName.trim());
+      lines.push(`Reason / Justification: ${reason.trim()}`);
+      if (irisPhotoName) {
+        lines.push(`Photo Attachment: ${irisPhotoName} (please attach photo in email/WhatsApp)`);
+      }
+      lines.push('', 'Regards,', transporterName.trim());
     }
 
     lines.push('', `Reference ID: ${reqId}`, `Submitted: ${dateStr}`);
@@ -237,6 +270,8 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
     setHelperPassNumber('');
     setCurrentLocation('');
     setBlockType('');
+    setIrisPhotoName('');
+    setIrisPhotoDataUrl('');
   };
 
   const commitRequest = async (): Promise<{ reqId: string; email: ReturnType<typeof buildEmailContent> } | null> => {
@@ -516,12 +551,6 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
           {formType === 'iris' && (
             <>
               <div className="field-row cols-2">
-                <div className="field">
-                  <label>
-                    Requestor Name <span className="req">*</span>
-                  </label>
-                  <input type="text" value={requestorName} onChange={(e) => setRequestorName(e.target.value)} />
-                </div>
                 <AutocompleteInput
                   label="Tank Lorry Number"
                   required
@@ -530,8 +559,22 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
                   value={tlNumber}
                   onChangeText={handleTlInput}
                   options={tlOptions}
-                  onSelect={(opt) => setTlNumber(opt.data.tlNumber)}
+                  onSelect={(opt) => {
+                    setTlNumber(opt.data.tlNumber);
+                    setTransporterName(opt.data.transporterName);
+                  }}
                 />
+                <div className="field">
+                  <label>
+                    Transporter (Requestor) <span className="req">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={transporterName}
+                    onChange={(e) => setTransporterName(e.target.value)}
+                    placeholder="Auto-fetched from TL Master"
+                  />
+                </div>
               </div>
 
               <div className="field-row">
@@ -541,11 +584,11 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
                   </label>
                   <select value={blockType} onChange={(e) => setBlockType(e.target.value)}>
                     <option value="">Select block type</option>
-                    <option value="Entry Block">Entry Block</option>
-                    <option value="Exit Block">Exit Block</option>
-                    <option value="EM Lock Block">EM Lock Block</option>
-                    <option value="Document Block">Document Block</option>
-                    <option value="Other">Other</option>
+                    {IRIS_BLOCK_TYPES.map((bt) => (
+                      <option key={bt} value={bt}>
+                        {bt}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -553,9 +596,61 @@ export const HelplineView: React.FC<HelplineViewProps> = ({
               <div className="field-row">
                 <div className="field">
                   <label>
-                    Reason <span className="req">*</span>
+                    Reason / Justification <span className="req">*</span>
                   </label>
-                  <textarea value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <textarea
+                    placeholder="Explain the justification for removing this IRIS block…"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="field-row">
+                <div className="field">
+                  <label>
+                    Photo Attachment <span className="opt-tag">Optional</span>
+                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <label
+                      className="btn-ghost btn-sm"
+                      style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    >
+                      <ImagePlus size={15} /> {irisPhotoName ? 'Change Photo' : 'Attach Photo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={handleIrisPhotoChange}
+                      />
+                    </label>
+                    {irisPhotoName && (
+                      <button
+                        type="button"
+                        className="btn-danger btn-sm"
+                        onClick={() => {
+                          setIrisPhotoName('');
+                          setIrisPhotoDataUrl('');
+                        }}
+                      >
+                        <Trash2 size={14} /> Remove ({irisPhotoName})
+                      </button>
+                    )}
+                  </div>
+                  {irisPhotoDataUrl && (
+                    <img
+                      src={irisPhotoDataUrl}
+                      alt="IRIS Attachment Preview"
+                      style={{
+                        marginTop: 8,
+                        maxHeight: 140,
+                        maxWidth: '100%',
+                        borderRadius: 8,
+                        border: '1px solid var(--line)',
+                        objectFit: 'contain'
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             </>

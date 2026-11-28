@@ -7,7 +7,6 @@ import { Header } from './components/Header';
 import { HelplineView } from './components/HelplineView';
 import { InstallPromptModal } from './components/InstallPromptModal';
 import { RODetailsView } from './components/RODetailsView';
-import { TrackerView } from './components/SecurityAndTrackerView';
 import { TremCardView } from './components/TremCardView';
 import {
   getInitialMasterData,
@@ -73,9 +72,15 @@ export const App: React.FC = () => {
   const [dhcRequests, setDhcRequests] = useState<DhcRequestRecord[]>(() => loadDhcRequests());
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>(() => loadFeedbacks());
   const [officerUnlocked, setOfficerUnlocked] = useState(false);
-  const [supabaseStatus, setSupabaseStatus] = useState<{ connected: boolean; missingSchema: boolean }>({
+  const [supabaseStatus, setSupabaseStatus] = useState<{
+    connected: boolean;
+    missingSchema: boolean;
+    permissionDenied: boolean;
+    errorMessage?: string;
+  }>({
     connected: false,
-    missingSchema: false
+    missingSchema: false,
+    permissionDenied: false
   });
   const [toast, setToast] = useState<{ msg: string; err: boolean } | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -124,7 +129,12 @@ export const App: React.FC = () => {
     const loadCloud = async () => {
       const res = await fetchAllFromSupabase(settings);
       if (cancelled) return;
-      setSupabaseStatus({ connected: res.connected, missingSchema: res.missingSchema });
+      setSupabaseStatus({
+        connected: res.connected,
+        missingSchema: res.missingSchema,
+        permissionDenied: res.permissionDenied,
+        errorMessage: res.errorMessage
+      });
       if (!res.connected) return;
       if (res.complaints) {
         setComplaints(res.complaints);
@@ -261,9 +271,19 @@ export const App: React.FC = () => {
     saveFeedbacks(next);
   };
 
-  const handleTestSupabase = async () => {
-    const res = await testSupabaseConnection(settings);
-    setSupabaseStatus({ connected: res.ok, missingSchema: res.missingSchema });
+  const handleTestSupabase = async (overrideSettings?: AppSettings) => {
+    const target = overrideSettings || settings;
+    if (overrideSettings) {
+      setSettings(overrideSettings);
+      saveSettings(overrideSettings);
+    }
+    const res = await testSupabaseConnection(target);
+    setSupabaseStatus({
+      connected: res.ok,
+      missingSchema: res.missingSchema,
+      permissionDenied: res.permissionDenied,
+      errorMessage: res.ok ? undefined : res.message
+    });
     showToast(res.message, !res.ok);
   };
 
@@ -341,15 +361,6 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeView === 'tracker' && (
-          <TrackerView
-            complaints={complaints}
-            officerUnlocked={officerUnlocked}
-            onUnlock={handleUnlock}
-            onUpdateComplaintStatus={handleUpdateComplaintStatus}
-          />
-        )}
-
         {activeView === 'trem-card' && (
           <TremCardView lang={lang} depotOfficers={master.depotOfficers} />
         )}
@@ -373,6 +384,7 @@ export const App: React.FC = () => {
             supabaseStatus={supabaseStatus}
             officerUnlocked={officerUnlocked}
             onUnlock={handleUnlock}
+            onUpdateComplaintStatus={handleUpdateComplaintStatus}
             onToggleDhcStatus={handleToggleDhcStatus}
             onUpdateMaster={handleUpdateMaster}
             onResetMaster={handleResetMaster}

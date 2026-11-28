@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   AlertTriangle,
-  ClipboardList,
   Download,
   FileWarning,
   Home,
@@ -43,7 +42,6 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'complaint', label: t(lang, 'fileComplaint'), icon: <FileWarning size={15} /> },
     { id: 'ro-details', label: t(lang, 'roDetails'), icon: <MapPin size={15} /> },
     { id: 'helpline', label: t(lang, 'helpline'), icon: <LifeBuoy size={15} /> },
-    { id: 'tracker', label: t(lang, 'tracker'), icon: <ClipboardList size={15} /> },
     { id: 'trem-card', label: t(lang, 'tremCard'), icon: <AlertTriangle size={15} /> },
     { id: 'feedback', label: t(lang, 'feedback'), icon: <MessageSquareHeart size={15} /> },
     { id: 'admin', label: t(lang, 'adminPanel'), icon: <SlidersHorizontal size={15} /> }

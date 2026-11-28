@@ -5,7 +5,6 @@ export type ViewId =
   | 'complaint'
   | 'ro-details'
   | 'helpline'
-  | 'tracker'
   | 'trem-card'
   | 'feedback'
   | 'admin';

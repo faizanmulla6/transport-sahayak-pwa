@@ -86,3 +86,10 @@ create policy "Allow public read/write master_data"
   on public.master_data for all
   using (true)
   with check (true);
+
+-- Grant table privileges to anon and authenticated roles (required for sb_publishable_ keys)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.complaints to anon, authenticated;
+grant select, insert, update, delete on public.dhc_requests to anon, authenticated;
+grant select, insert, update, delete on public.feedbacks to anon, authenticated;
+grant select, insert, update, delete on public.master_data to anon, authenticated;

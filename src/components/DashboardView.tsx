@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   AlertTriangle,
-  ClipboardList,
   FileWarning,
   LifeBuoy,
   MapPin,
@@ -54,15 +53,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ lang, onNavigate }
           <span className="dash-card-cta">Open Request Desk →</span>
         </button>
 
-        <button type="button" className="dash-card blue" onClick={() => onNavigate('tracker')}>
-          <div className="dash-card-icon">
-            <ClipboardList size={22} />
-          </div>
-          <h3>{t(lang, 'tracker')}</h3>
-          <p>Track submitted TL/RO Complaints by date, vehicle, or retail outlet.</p>
-          <span className="dash-card-cta">View Register →</span>
-        </button>
-
         <button type="button" className="dash-card red" onClick={() => onNavigate('trem-card')}>
           <div className="dash-card-icon">
             <AlertTriangle size={22} />
@@ -86,7 +76,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ lang, onNavigate }
             <SlidersHorizontal size={22} />
           </div>
           <h3>{t(lang, 'adminPanel')}</h3>
-          <p>Officer-only Gate Clearance approvals &amp; Master Data management for ROs, Officers, TLs &amp; Transporters.</p>
+          <p>Officer-only Complaints Register, Gate Clearance approvals &amp; Master Data management.</p>
           <span className="dash-card-cta">Officer Login →</span>
         </button>
       </div>
